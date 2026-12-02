@@ -1,0 +1,11 @@
+{
+  "name": "turn-stats",
+  "owner": { "name": "ShombitKumarPodder" },
+  "plugins": [
+    {
+      "name": "turn-stats",
+      "source": "./",
+      "description": "After each reply, shows its tokens and how long it took"
+    }
+  ]
+}

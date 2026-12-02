@@ -1,0 +1,10 @@
+{
+  "name": "turn-stats",
+  "version": "0.1.0",
+  "description": "After each reply, shows its tokens (input split into cache read, cache write and new; output) and how long it took",
+  "author": { "name": "ShombitKumarPodder", "url": "https://github.com/ShombitKumarPodder" },
+  "homepage": "https://github.com/ShombitKumarPodder/turn-stats",
+  "repository": "https://github.com/ShombitKumarPodder/turn-stats",
+  "license": "MIT",
+  "keywords": ["tokens", "usage", "timing", "prompt-cache", "stats"]
+}
