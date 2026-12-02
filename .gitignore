@@ -1,0 +1,10 @@
+# macOS folder metadata
+.DS_Store
+
+# Editor backups and logs
+*~
+*.swp
+*.log
+
+# Types the Claude Code engine writes when it loads the mod
+.claude-plugin/types/
