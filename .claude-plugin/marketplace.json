@@ -1,6 +1,11 @@
 {
   "name": "turn-stats",
-  "owner": { "name": "ShombitKumarPodder" },
+  "owner": {
+    "name": "ShombitKumarPodder"
+  },
+  "metadata": {
+    "description": "turn-stats: shows tokens and duration after each Claude Code reply"
+  },
   "plugins": [
     {
       "name": "turn-stats",
