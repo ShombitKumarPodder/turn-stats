@@ -40,6 +40,10 @@ In the Claude desktop app, where `/plugin` does not run: click **+** next to the
 The model is stateless, so the whole conversation is sent again on every call. The cache is what keeps that cheap.
 Subagent usage is tracked separately and is not included in these totals.
 
+## Privacy and what it runs
+
+turn-stats runs no commands, starts no processes, reads no files and makes no network requests. It only reads the token counts and the duration that Claude Code already reports when a reply finishes, and shows them in the note and on the status line. Nothing is stored or sent anywhere.
+
 ## Customise
 
 The note is built by `formatReport` in [`hooks/report.ts`](hooks/report.ts). Change it to show a cache-hit percentage, a table, or a cost estimate.
