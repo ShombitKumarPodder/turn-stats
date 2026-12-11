@@ -17,5 +17,13 @@
     "stats",
     "rate-limit",
     "reminder"
-  ]
+  ],
+  "userConfig": {
+    "resetAlarm": {
+      "type": "boolean",
+      "title": "5-hour reset alarm",
+      "description": "Notify me when my 5-hour usage limit resets",
+      "default": true
+    }
+  }
 }

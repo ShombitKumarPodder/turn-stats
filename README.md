@@ -48,6 +48,7 @@ Subagent usage is tracked separately and is not included in these totals.
 
 After each reply Claude Code reports your plan's 5-hour window and when it resets. turn-stats books one notification for that moment with the Claude app, so it fires even if you have stepped away. A new window replaces the old alarm, so you never get two.
 
+- To turn it off: open the plugin's settings (Plugins menu in the desktop app, or `/plugin` in a terminal) and switch off **5-hour reset alarm**. The token note keeps working.
 - It only works on a Claude subscription (Pro, Max). With an API key there is no 5-hour window and nothing is booked.
 - A window starts with your first message after a reset, so the next alarm is booked once you use Claude again.
 - Notifications must be allowed for the Claude app (on a Mac: System Settings → Notifications).

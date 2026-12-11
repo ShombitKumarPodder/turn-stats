@@ -4,7 +4,7 @@ import { formatReport, k, seconds, type Stats } from './report'
 // The nudge you get when a fresh 5-hour window starts. Change it to whatever gets you moving.
 export const RESET_MESSAGE = 'Your 5-hour limit just reset. Fresh hours, get back to work!'
 
-export const register: Register = on => {
+export const register: Register = (on, options) => {
   // Model calls counted per main-loop turn, keyed by turnId.
   const calls = new Map<string, number>()
   // What subagents used while the current main turn ran.
@@ -59,6 +59,7 @@ export const register: Register = on => {
 
   // Reset alarm: book a notification for the moment the 5-hour window resets.
   // The app holds it, so it fires even with Claude Code idle. Same key: a newer window's alarm replaces the old one.
+  if (options.resetAlarm === false) return // switched off in the plugin's settings
   let booked: string | undefined
   on('session.measure', async ($, e, next) => {
     const resetsAt = e.rateLimits.find(w => w.kind === 'five_hour')?.resetsAt

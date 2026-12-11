@@ -43,3 +43,12 @@ test('a terminal-only session books nothing (it would fire at once, not at reset
   await $.session.measure(measure(inHours(2)) as any)
   expect(sent.length).toEqual(0)
 })
+
+test('switched off in settings, it books nothing', { options: { resetAlarm: false } }, async ($, on) => {
+  const sent: any[] = []
+  on('ui.notify', (_, e) => (sent.push(e), { value: { isSent: true, channel: 'client' } }))
+  on('session.measure', (_, e) => ({ changed: e.changed }))
+  on('session.surfaces', () => ({ value: ['desktop'] }))
+  await $.session.measure(measure(inHours(2)) as any)
+  expect(sent.length).toEqual(0)
+})
