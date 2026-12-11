@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { formatReport } from './report'
+import { formatReport, shortModel, type Stats } from './report'
 
 const USAGE = {
   input_tokens: 2,
@@ -31,7 +31,7 @@ test('a main-loop turn gets a note with its time, calls and tokens', async ($, o
     model: 'claude-opus-5-5', subagents: { runs: 0, input: 0, output: 0 }, reason: 'answer',
   }))
   expect(r.text).toContain('20.3 s')
-  expect(r.text).toContain('in 88.0k')
+  expect(r.text).toEqual('⏱ 20.3 s · opus-5-5 · 2 calls · in 88.0k (52% cached) · out 154')
 })
 
 test("a subagent's turn passes through untouched", async ($, on) => {
@@ -40,4 +40,20 @@ test("a subagent's turn passes through untouched", async ($, on) => {
     answer: 'report', durationMs: 5000, isAborted: false, turnId: 'a1t', agentId: 'a1', reason: 'answer', usage: USAGE,
   })
   expect(r.text).toEqual('report')
+})
+
+const BASE: Stats = {
+  durationMs: 4000, calls: 1, cacheRead: 0, cacheWrite: 0, fresh: 0, output: 0,
+  subagents: { runs: 0, input: 0, output: 0 }, reason: 'answer',
+}
+
+test('model names are shortened', () => {
+  expect(shortModel('claude-opus-5-5[1m]')).toEqual('opus-5-5')
+  expect(shortModel('claude-haiku-4-5-20251001')).toEqual('haiku-4-5')
+})
+
+test('extras show only when they matter', () => {
+  expect(formatReport(BASE)).toEqual('⏱ 4.0 s · 1 call · in 0 · out 0')
+  expect(formatReport({ ...BASE, subagents: { runs: 2, input: 30000, output: 1200 }, reason: 'aborted' }))
+    .toEqual('⏱ 4.0 s · 1 call · in 0 · out 0 · +2 agents 30.0k/1.2k · aborted')
 })
