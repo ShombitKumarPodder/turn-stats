@@ -10,7 +10,7 @@
     {
       "name": "turn-stats",
       "source": "./",
-      "description": "After each reply, shows its tokens and how long it took"
+      "description": "After each reply, shows its tokens and how long it took, and notifies you when your 5-hour limit resets"
     }
   ]
 }

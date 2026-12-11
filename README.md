@@ -8,6 +8,10 @@ A Claude Code plugin that tells you, after every reply, how many tokens it used 
 
 The same short summary also appears on the status line.
 
+It also sends you a notification the moment your 5-hour usage limit resets, so you know fresh hours are ready:
+
+> **5-hour reset** · Your 5-hour limit just reset. Fresh hours, get back to work!
+
 ## Install
 
 At the prompt of a Claude Code terminal session:
@@ -40,13 +44,24 @@ In the Claude desktop app, where `/plugin` does not run: click **+** next to the
 The model is stateless, so the whole conversation is sent again on every call. The cache is what keeps that cheap.
 Subagent usage is tracked separately and is not included in these totals.
 
+## The 5-hour reset alarm
+
+After each reply Claude Code reports your plan's 5-hour window and when it resets. turn-stats books one notification for that moment with the Claude app, so it fires even if you have stepped away. A new window replaces the old alarm, so you never get two.
+
+- It only works on a Claude subscription (Pro, Max). With an API key there is no 5-hour window and nothing is booked.
+- A window starts with your first message after a reset, so the next alarm is booked once you use Claude again.
+- Notifications must be allowed for the Claude app (on a Mac: System Settings → Notifications).
+- It needs the Claude desktop app (the Code tab), which holds the notification until reset time. In a session with only a terminal attached, no alarm is booked.
+
 ## Privacy and what it runs
 
-turn-stats runs no commands, starts no processes, reads no files and makes no network requests. It only reads the token counts and the duration that Claude Code already reports when a reply finishes, and shows them in the note and on the status line. Nothing is stored or sent anywhere.
+turn-stats runs no commands, starts no processes, reads no files and makes no network requests. It only reads the token counts, the duration and the 5-hour reset time that Claude Code already reports, shows them in the note and on the status line, and books the reset notification through Claude Code. Nothing is stored or sent anywhere.
 
 ## Customise
 
 The note is built by `formatReport` in [`hooks/report.ts`](hooks/report.ts). Change it to show a cache-hit percentage, a table, or a cost estimate.
+
+The alarm text is `RESET_MESSAGE` in [`hooks/register.ts`](hooks/register.ts).
 
 ## Develop
 

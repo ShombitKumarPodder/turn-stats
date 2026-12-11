@@ -1,6 +1,9 @@
 import type { Register } from 'claude-code'
 import { formatReport, k, seconds, type Stats } from './report'
 
+// The nudge you get when a fresh 5-hour window starts. Change it to whatever gets you moving.
+export const RESET_MESSAGE = 'Your 5-hour limit just reset. Fresh hours, get back to work!'
+
 export const register: Register = on => {
   // Model calls counted per main-loop turn, keyed by turnId.
   const calls = new Map<string, number>()
@@ -53,4 +56,18 @@ export const register: Register = on => {
     $.ui.status(`${seconds(stats.durationMs)} · in ${k(stats.cacheRead + stats.cacheWrite + stats.fresh)} · out ${k(stats.output)}`)
     return { ...done, text: formatReport(stats) }
   }) // if this throws after next(e), the engine keeps the normal result, so the reply is never lost
+
+  // Reset alarm: book a notification for the moment the 5-hour window resets.
+  // The app holds it, so it fires even with Claude Code idle. Same key: a newer window's alarm replaces the old one.
+  let booked: string | undefined
+  on('session.measure', async ($, e, next) => {
+    const resetsAt = e.rateLimits.find(w => w.kind === 'five_hour')?.resetsAt
+    const at = resetsAt ? Date.parse(resetsAt) : NaN
+    // Only an app holds a notification until `at`; a terminal alone would show it now, at the wrong moment.
+    if (resetsAt && resetsAt !== booked && at > Date.now() && (await $.session.surfaces()).some(s => s !== 'terminal')) {
+      booked = resetsAt
+      await $.ui.notify(RESET_MESSAGE, { title: '5-hour reset', key: 'five-hour-reset', at })
+    }
+    return next(e)
+  })
 }
