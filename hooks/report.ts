@@ -25,8 +25,13 @@ export type Stats = {
 export const k = (n: number): string =>
   n >= 1_000_000 ? `${(n / 1_000_000).toFixed(2)}M` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : `${n}`
 
-export const seconds = (ms: number): string =>
-  ms < 60_000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.floor(ms / 60_000)} min ${Math.round((ms % 60_000) / 1000)} s`
+// Round first, then split, so 119.6 s reads "2 min 0 s", not "1 min 60 s".
+export const seconds = (ms: number): string => {
+  const tenths = Math.round(ms / 100)
+  if (tenths < 600) return `${(tenths / 10).toFixed(1)} s`
+  const total = Math.round(ms / 1000)
+  return `${Math.floor(total / 60)} min ${total % 60} s`
+}
 
 /** "claude-opus-5-5[1m]" -> "opus-5-5", "claude-haiku-4-5-20251001" -> "haiku-4-5". */
 export const shortModel = (m: string): string =>
