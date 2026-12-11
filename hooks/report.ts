@@ -28,21 +28,27 @@ export const k = (n: number): string =>
 export const seconds = (ms: number): string =>
   ms < 60_000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.floor(ms / 60_000)} min ${Math.round((ms % 60_000) / 1000)} s`
 
+/** "claude-opus-5-5[1m]" -> "opus-5-5", "claude-haiku-4-5-20251001" -> "haiku-4-5". */
+export const shortModel = (m: string): string =>
+  m.replace(/^claude-/, '').replace(/\[.*\]$/, '').replace(/-\d{8}$/, '')
+
 /**
- * The note shown under each reply.
- *
- * TODO(you): this is the part of the mod you'll look at after every reply, so it's yours to shape.
- * The default below works but is plain. Things to decide:
- *   - One line or several? One line stays out of the way; a small table teaches more.
- *   - Show all three input parts, or just total input plus a "cache hit %"?
- *   - Show calls, the model, subagents only when they're interesting (e.g. calls > 1)?
- *   - A rough cost estimate? If so, label it "estimate": the real bill is the server's.
+ * The note shown under each reply, on one line:
+ *   ⏱ 20.3 s · opus-5-5 · 2 calls · in 88.0k (52% cached) · out 154
+ * Extras appear only when they say something: subagents when any ran, the reason when it isn't a normal answer.
  */
 export function formatReport(s: Stats): string {
   const input = s.cacheRead + s.cacheWrite + s.fresh
-  return (
-    `⏱ ${seconds(s.durationMs)} · ${s.calls} call${s.calls === 1 ? '' : 's'} · ` +
-    `in ${k(input)} (cache read ${k(s.cacheRead)}, written ${k(s.cacheWrite)}, new ${k(s.fresh)}) · ` +
-    `out ${k(s.output)}`
-  )
+  const hit = input > 0 ? ` (${Math.round((s.cacheRead / input) * 100)}% cached)` : ''
+  const parts = [
+    `⏱ ${seconds(s.durationMs)}`,
+    ...(s.model ? [shortModel(s.model)] : []),
+    `${s.calls} call${s.calls === 1 ? '' : 's'}`,
+    `in ${k(input)}${hit}`,
+    `out ${k(s.output)}`,
+  ]
+  const a = s.subagents
+  if (a.runs > 0) parts.push(`+${a.runs} agent${a.runs === 1 ? '' : 's'} ${k(a.input)}/${k(a.output)}`)
+  if (s.reason !== 'answer') parts.push(s.reason)
+  return parts.join(' · ')
 }
