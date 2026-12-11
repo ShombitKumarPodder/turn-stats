@@ -1,6 +1,6 @@
 {
   "name": "turn-stats",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "After each reply, shows its tokens (input split into cache read, cache write and new; output) and how long it took. Also notifies you when your 5-hour usage limit resets",
   "author": {
     "name": "ShombitKumarPodder",
