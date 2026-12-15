@@ -13,31 +13,41 @@ export const RESET_MESSAGE = 'Your 5-hour limit just reset. Fresh hours, get bac
 
 const k = n => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n))
 
-// One pass over the session file: the last turn's start, its model calls, and the latest counts.
+const counts = u => ({
+  input: u?.input_tokens ?? 0,
+  cached: u?.cached_input_tokens ?? u?.cache_read_input_tokens ?? 0,
+  output: u?.output_tokens ?? 0,
+})
+
+// One pass over the session file. The last turn's usage is the running total now minus the
+// total when it started: every call summed (as Claude Code sums a turn), a repeated event
+// counted once, and nothing at all for a turn with no counts yet.
 export function readTurn(jsonl) {
-  let start, calls = 0, last, limits
+  let start, calls = 0, base, total, limits
   for (const line of jsonl.split('\n')) {
     if (!line.trim()) continue
     let ev
     try { ev = JSON.parse(line) } catch { continue }
     const p = ev.payload
     if (ev.type !== 'event_msg' || !p) continue
-    if (p.type === 'task_started') { start = Date.parse(ev.timestamp); calls = 0 }
+    if (p.type === 'task_started') { start = Date.parse(ev.timestamp); calls = 0; base = total }
     if (p.type === 'token_count') {
-      if (p.info?.last_token_usage) { last = p.info.last_token_usage; calls++ }
+      const t = p.info?.total_token_usage
+      if (t && JSON.stringify(t) !== JSON.stringify(total)) { total = t; calls++ }
       if (p.rate_limits) limits = p.rate_limits
     }
   }
-  return { start, calls, last, limits }
+  if (!calls) return { start, calls, limits }
+  const now = counts(total), before = counts(base)
+  const used = { input: now.input - before.input, cached: now.cached - before.cached, output: now.output - before.output }
+  return { start, calls, used, limits }
 }
 
-export function formatNote({ start, calls, last }, now) {
-  if (!last) return undefined
-  const input = last.input_tokens ?? 0
-  const cached = last.cached_input_tokens ?? last.cache_read_input_tokens ?? 0
+export function formatNote({ start, calls, used }, now) {
+  if (!used) return undefined
   const time = start ? `⏱ ${((now - start) / 1000).toFixed(1)} s · ` : ''
-  // OpenAI counts cached tokens inside input_tokens; last_token_usage is the turn's final call.
-  return `${time}${calls} call${calls === 1 ? '' : 's'} · in ${k(input)} (cached ${k(cached)}, new ${k(input - cached)}) · out ${k(last.output_tokens ?? 0)}`
+  // OpenAI counts cached tokens inside input_tokens.
+  return `${time}${calls} call${calls === 1 ? '' : 's'} · in ${k(used.input)} (cached ${k(used.cached)}, new ${k(used.input - used.cached)}) · out ${k(used.output)}`
 }
 
 // The 5-hour window's reset time in epoch ms, from whichever slot is the 5-hour one.
