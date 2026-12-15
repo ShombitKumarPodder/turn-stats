@@ -54,9 +54,21 @@ After each reply Claude Code reports your plan's 5-hour window and when it reset
 - Notifications must be allowed for the Claude app (on a Mac: System Settings → Notifications).
 - It needs the Claude desktop app (the Code tab), which holds the notification until reset time. In a session with only a terminal attached, no alarm is booked.
 
+## Codex (experimental, untested)
+
+The same repository also carries a Codex version: a `Stop` hook in [`codex/stop-hook.mjs`](codex/stop-hook.mjs), declared in `.codex-plugin/plugin.json`. It has not been run in Codex yet. Reports are welcome.
+
+- After each turn it shows a line like `⏱ 12.3 s · 2 calls · in 21.5k (cached 20.0k, new 1.5k) · out 300`. Codex shows hook messages as a warning line.
+- It needs Node.js on your PATH.
+- Codex skips plugin hooks until you trust them: run `/hooks` in Codex and approve this one.
+- The reset alarm is a background timer: macOS and Linux only, and lost if the computer restarts. Turn it off by setting `TURN_STATS_RESET_ALARM=0` in your environment.
+- Codex hands hooks no token counts, so the hook reads them from Codex's own session file. Codex says that file's format is not a stable interface, so a Codex update may break the line. When it does, the hook shows nothing rather than an error.
+
 ## Privacy and what it runs
 
 turn-stats runs no commands, starts no processes, reads no files and makes no network requests. It only reads the token counts, the duration and the 5-hour reset time that Claude Code already reports, shows them in the note and on the status line, and books the reset notification through Claude Code. Nothing is stored or sent anywhere.
+
+The Codex version is different: it reads the current Codex session file (`transcript_path`) to find the token counts, writes one small file in the plugin's data folder to remember the alarm it booked, and starts one background `sleep` process that shows the notification at reset time. It makes no network requests.
 
 ## Customise
 
@@ -69,6 +81,7 @@ The alarm text is `RESET_MESSAGE` in [`hooks/register.ts`](hooks/register.ts).
 ```bash
 claude plugin validate .
 claude plugin test .
+node codex/check.mjs   # the Codex hook
 ```
 
 ## License

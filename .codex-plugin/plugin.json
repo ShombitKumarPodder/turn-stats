@@ -1,0 +1,22 @@
+{
+  "name": "turn-stats",
+  "version": "0.4.0",
+  "author": {
+    "name": "ShombitKumarPodder",
+    "url": "https://github.com/ShombitKumarPodder"
+  },
+  "homepage": "https://github.com/ShombitKumarPodder/turn-stats",
+  "repository": "https://github.com/ShombitKumarPodder/turn-stats",
+  "license": "MIT",
+  "keywords": [
+    "tokens",
+    "usage",
+    "timing",
+    "prompt-cache",
+    "stats",
+    "rate-limit",
+    "reminder"
+  ],
+  "description": "After each reply, shows its tokens and how long it took, and notifies you when your 5-hour limit resets",
+  "hooks": "./codex/hooks.json"
+}
