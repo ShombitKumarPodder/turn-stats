@@ -1,5 +1,7 @@
 // What one finished turn measured. register.ts fills this in; formatReport turns it into the note.
 
+import type { Total } from '../types'
+
 export type Stats = {
   /** Wall-clock length of the turn: model time + tools running + any compaction. */
   durationMs: number
@@ -19,6 +21,10 @@ export type Stats = {
   subagents: { runs: number; input: number; output: number }
   /** 'answer' | 'aborted' | 'refusal' | 'error'. */
   reason: string
+  /** The whole session so far, subagents included. */
+  total: Total
+  /** Percent of the 5-hour limit used, now and when the turn began. Absent without a subscription. */
+  fiveHour?: { used: number; before?: number }
 }
 
 /** 12345 -> "12.3k", 950 -> "950". */
@@ -37,9 +43,16 @@ export const seconds = (ms: number): string => {
 export const shortModel = (m: string): string =>
   m.replace(/^claude-/, '').replace(/\[.*\]$/, '').replace(/-\d{8}$/, '')
 
+// This reply's share. Nothing when the start is unknown or the window reset mid-reply (the difference is negative).
+const share = ({ used, before }: { used: number; before?: number }): string => {
+  if (before === undefined || used < before) return ''
+  const points = Math.round((used - before) * 10) / 10
+  return points === 0 ? ' (+<1%)' : ` (+${points}%)`
+}
+
 /**
  * The note shown under each reply, on one line:
- *   ⏱ 20.3 s · opus-5-5 · 2 calls · in 88.0k (52% cached) · out 154
+ *   ⏱ 20.3 s · opus-5-5 · 2 calls · in 88.0k (52% cached) · out 154 · total in 1.20M / out 14.3k · 5h 34% (+2%)
  * Extras appear only when they say something: subagents when any ran, the reason when it isn't a normal answer.
  */
 export function formatReport(s: Stats): string {
@@ -55,5 +68,7 @@ export function formatReport(s: Stats): string {
   const a = s.subagents
   if (a.runs > 0) parts.push(`+${a.runs} agent${a.runs === 1 ? '' : 's'} ${k(a.input)}/${k(a.output)}`)
   if (s.reason !== 'answer') parts.push(s.reason)
+  parts.push(`total in ${k(s.total.input)} / out ${k(s.total.output)}`)
+  if (s.fiveHour) parts.push(`5h ${s.fiveHour.used}%${share(s.fiveHour)}`)
   return parts.join(' · ')
 }

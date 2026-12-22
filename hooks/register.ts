@@ -1,19 +1,32 @@
-import type { Register } from 'claude-code'
+import { atom, update } from 'claude-code'
+import type { EngineInterface, Register, TurnUsage } from 'claude-code'
 import { formatReport, k, seconds, type Stats } from './report'
 
 // The nudge you get when a fresh 5-hour window starts. Change it to whatever gets you moving.
 export const RESET_MESSAGE = 'Your 5-hour limit just reset. Fresh hours, get back to work!'
+
+// Kept with the conversation, so reopening the session brings it back. Never sent to the model.
+const total = atom({ plugin: 'turn-stats', key: 'total' } as const, { input: 0, output: 0 })
+
+const inputOf = (u: TurnUsage) => u.input_tokens + u.cache_read_input_tokens + u.cache_creation_input_tokens
+
+// How full the 5-hour window is, as of the last model response. Undefined with an API key, or before the first response.
+const fiveHourUsed = async ($: EngineInterface) =>
+  (await $.session.usage()).rateLimits.find(w => w.kind === 'five_hour')?.percentUsed
 
 export const register: Register = (on, options) => {
   // Model calls counted per main-loop turn, keyed by turnId.
   const calls = new Map<string, number>()
   // What subagents used while the current main turn ran.
   let sub = { runs: 0, input: 0, output: 0 }
+  // The 5-hour percentage when the current main turn began.
+  let usedBefore: number | undefined
 
-  on('turn.start', ($, e, next) => {
+  on('turn.start', async ($, e, next) => {
     if (e.agentId === undefined) {
       calls.set(e.turnId, 0)
       sub = { runs: 0, input: 0, output: 0 }
+      usedBefore = await fiveHourUsed($)
     }
     return next(e)
   })
@@ -26,19 +39,23 @@ export const register: Register = (on, options) => {
 
   on('turn.complete', async ($, e, next) => {
     const done = await next(e)
+    const u = e.usage
+    const session = await update($, total, t => ({
+      input: t.input + (u ? inputOf(u) : 0),
+      output: t.output + (u?.output_tokens ?? 0),
+    }), { lasts: 'transcript' })
 
     // A subagent's turn: add it to the running main turn's subagent total.
     if (e.agentId !== undefined) {
-      if (e.usage) {
-        const u = e.usage
+      if (u) {
         sub.runs++
-        sub.input += u.input_tokens + u.cache_read_input_tokens + u.cache_creation_input_tokens
+        sub.input += inputOf(u)
         sub.output += u.output_tokens
       }
       return done
     }
 
-    const u = e.usage
+    const used = await fiveHourUsed($)
     const stats: Stats = {
       durationMs: e.durationMs,
       calls: calls.get(e.turnId) ?? 0,
@@ -48,6 +65,8 @@ export const register: Register = (on, options) => {
       output: u?.output_tokens ?? 0,
       model: u?.model,
       subagents: sub,
+      total: session,
+      fiveHour: used === undefined ? undefined : { used, before: usedBefore },
       reason: e.reason,
     }
     calls.delete(e.turnId)
