@@ -1,5 +1,10 @@
 # turn-stats
 
+[![Claude Code plugin](https://img.shields.io/badge/Claude_Code-plugin-7a5bd0?logo=claude&logoColor=white)](https://code.claude.com/docs/en/plugins)
+[![Version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FShombitKumarPodder%2Fturn-stats%2Fmain%2F.claude-plugin%2Fplugin.json&query=%24.version&label=version&color=3fc3cb)](.claude-plugin/plugin.json)
+[![Tokens used: 0](https://img.shields.io/badge/tokens_used-0-2fae6b)](#privacy-and-what-it-runs)
+[![MIT license](https://img.shields.io/badge/license-MIT-f7a823)](LICENSE)
+
 See what each reply cost you, in tokens, time and % of your limit. Uses zero tokens.
 
 <!-- Screenshot of the open receipt goes here: docs/receipt.png -->
