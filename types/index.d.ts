@@ -19,7 +19,7 @@ export type Stats = {
   noUsage?: true
   /** Which model answered. */
   model?: string
-  /** Subagents that ran during this turn, and what they used (not included above). */
+  /** Subagents that ended since the last reply, and what they used (not included above). */
   subagents: { runs: number; input: number; output: number }
   /** The whole session so far, subagents included. */
   total: Total
