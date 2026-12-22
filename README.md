@@ -1,12 +1,12 @@
 # turn-stats
 
-A Claude Code plugin that tells you, after every reply, how many tokens it used and how long it took.
+A Claude Code plugin that tells you, after every reply, how many tokens it used and how long it took, plus the whole session's total and how much of your 5-hour limit is gone.
 
 ```
-⏱ 20.3 s · 2 calls · in 88.0k (cache read 45.5k, written 42.5k, new 2) · out 154
+⏱ 20.3 s · opus-5-5 · 2 calls · in 88.0k (52% cached) · out 154 · total in 1.20M / out 14.3k · 5h 34% (+2%)
 ```
 
-The same short summary also appears on the status line.
+The reply's time, input and output also appear on the status line.
 
 It also sends you a notification the moment your 5-hour usage limit resets, so you know fresh hours are ready:
 
@@ -34,15 +34,30 @@ In the Claude desktop app, where `/plugin` does not run: click **+** next to the
 
 | Part | Meaning | Rough price vs. normal input |
 | --- | --- | --- |
-| **cache read** | Context the model had already seen, served from the prompt cache | ~0.1× |
-| **written** | Context processed now and stored in the cache for the next call | ~1.25× (5 min) or 2× (1 h), once |
-| **new** | Input processed with no caching | 1× |
+| **in** | Everything sent to the model in this reply, over all its calls | 1×, or ~1.25× to 2× once for what is stored in the cache |
+| **% cached** | The part of **in** the model had already seen, served from the prompt cache | ~0.1× |
 | **out** | Tokens the model generated: thinking, text and tool calls | ~5× |
 | **calls** | Model requests in the reply: one, plus one per round of tool results | |
 | **⏱** | Wall-clock time, including tools running and any compaction | |
+| **+1 agent** | Subagents that ran during the reply, and their input/output. Not included in the reply's own **in** and **out** | |
+| **total** | The whole session so far, input and output apart, subagents included | |
+| **5h** | How much of your 5-hour limit is used, and in brackets how far it moved since the last reply here | |
 
 The model is stateless, so the whole conversation is sent again on every call. The cache is what keeps that cheap.
-Subagent usage is tracked separately and is not included in these totals.
+
+About the **total**:
+
+- It is kept with the conversation, so it is still there when you close and reopen the session. `/clear` starts it again from zero, and rewinding the conversation takes it back too.
+- In a session that was already running when you installed or updated turn-stats, it counts from that moment.
+
+About **5h**:
+
+- A small reply often shows `(+<1%)`: it did use something, just not enough to move the number.
+- The limit is shared by everything on your account. Whatever other chats used since the last reply here is counted in the brackets too.
+- The brackets are left out on the first reply after opening a session, when there is nothing to compare with, and when the limit reset in between.
+- With an API key there is no 5-hour limit, and this part is not shown.
+
+None of this costs tokens: turn-stats makes no model calls, and the note is never sent to the model.
 
 ## The 5-hour reset alarm
 
@@ -66,13 +81,13 @@ The same repository also carries a Codex version: a `Stop` hook in [`codex/stop-
 
 ## Privacy and what it runs
 
-turn-stats runs no commands, starts no processes, reads no files and makes no network requests. It only reads the token counts, the duration and the 5-hour reset time that Claude Code already reports, shows them in the note and on the status line, and books the reset notification through Claude Code. Nothing is stored or sent anywhere.
+turn-stats runs no commands, starts no processes, reads no files and makes no network requests. It only reads the token counts, the duration and the 5-hour limit's percentage and reset time that Claude Code already reports, shows them in the note and on the status line, and books the reset notification through Claude Code. It stores one thing: the session's two total numbers, which Claude Code keeps in that session's own transcript on your computer. Nothing is sent anywhere.
 
 The Codex version is different: it reads the current Codex session file (`transcript_path`) to find the token counts, writes one small file in the plugin's data folder to remember the alarm it booked, and starts one background `sleep` process that shows the notification at reset time. It makes no network requests.
 
 ## Customise
 
-The note is built by `formatReport` in [`hooks/report.ts`](hooks/report.ts). Change it to show a cache-hit percentage, a table, or a cost estimate.
+The note is built by `formatReport` in [`hooks/report.ts`](hooks/report.ts). Change it to show a table or a cost estimate.
 
 The alarm text is `RESET_MESSAGE` in [`hooks/register.ts`](hooks/register.ts).
 
