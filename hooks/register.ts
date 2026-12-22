@@ -1,5 +1,5 @@
 import { atom, update } from 'claude-code'
-import type { EngineInterface, Register, TurnUsage } from 'claude-code'
+import type { EngineInterface, Register, SessionRateLimit, TurnUsage } from 'claude-code'
 import { formatReport, k, seconds, type Stats } from './report'
 
 // The nudge you get when a fresh 5-hour window starts. Change it to whatever gets you moving.
@@ -10,23 +10,23 @@ const total = atom({ plugin: 'turn-stats', key: 'total' } as const, { input: 0, 
 
 const inputOf = (u: TurnUsage) => u.input_tokens + u.cache_read_input_tokens + u.cache_creation_input_tokens
 
-// How full the 5-hour window is, as of the last model response. Undefined with an API key, or before the first response.
-const fiveHourUsed = async ($: EngineInterface) =>
-  (await $.session.usage()).rateLimits.find(w => w.kind === 'five_hour')?.percentUsed
+// The 5-hour window as of the last model response. Undefined with an API key, or before the first response.
+const fiveHour = async ($: EngineInterface) =>
+  (await $.session.usage()).rateLimits.find(w => w.kind === 'five_hour')
 
 export const register: Register = (on, options) => {
   // Model calls counted per main-loop turn, keyed by turnId.
   const calls = new Map<string, number>()
   // What subagents used while the current main turn ran.
   let sub = { runs: 0, input: 0, output: 0 }
-  // The 5-hour percentage when the current main turn began.
-  let usedBefore: number | undefined
+  // The 5-hour window when the current main turn began.
+  let before: SessionRateLimit | undefined
 
   on('turn.start', async ($, e, next) => {
     if (e.agentId === undefined) {
       calls.set(e.turnId, 0)
       sub = { runs: 0, input: 0, output: 0 }
-      usedBefore = await fiveHourUsed($)
+      before = await fiveHour($)
     }
     return next(e)
   })
@@ -55,7 +55,9 @@ export const register: Register = (on, options) => {
       return done
     }
 
-    const used = await fiveHourUsed($)
+    const now = await fiveHour($)
+    // Another reset time means another window: the two percentages can't be compared.
+    const sameWindow = now?.resetsAt === before?.resetsAt
     const stats: Stats = {
       durationMs: e.durationMs,
       calls: calls.get(e.turnId) ?? 0,
@@ -66,7 +68,7 @@ export const register: Register = (on, options) => {
       model: u?.model,
       subagents: sub,
       total: session,
-      fiveHour: used === undefined ? undefined : { used, before: usedBefore },
+      fiveHour: now && { used: now.percentUsed, before: sameWindow ? before?.percentUsed : undefined },
       reason: e.reason,
     }
     calls.delete(e.turnId)
