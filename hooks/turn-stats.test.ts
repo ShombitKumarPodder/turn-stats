@@ -198,6 +198,47 @@ test("a subagent's reply inside a main turn gets no line, its text passes throug
   expect(valueOf(await receiptOf($, 'm2', 'No helpers this time.'), 'Helpers')).toEqual('none')
 })
 
+test('the app is still behind when the turn ends: the half-drawn block gets the line', async ($, on) => {
+  core(on)
+  await $.turn.start({ text: 'hi', turnId: 't1' })
+  await draw($, 'msg_1-t0', 'A')
+  await draw($, 'msg_old-t0', 'Something older.') // scrolled past while the reply is still being written
+  await draw($, 'msg_1-t0', 'All')
+  await $.session.append(row('row-1', 'All done.'))
+  await finish($, 't1')
+  expect(await hasLine($, 'msg_1-t0', 'All done.')).toEqual(true)
+})
+
+test('an old block scrolled into view during the turn does not take the place of the reply', async ($, on) => {
+  core(on)
+  await $.turn.start({ text: 'one', turnId: 't1' })
+  await $.session.append(row('msg_0-t0', 'All done.')) // an older reply with the same words and its own numbers
+  await finish($, 't1')
+
+  await $.turn.start({ text: 'two', turnId: 't2' })
+  await draw($, 'msg_1-t0', 'All done.')
+  await $.session.append(row('row-2', 'All done.'))
+  await draw($, 'msg_0-t0', 'All done.') // both are drawn for the first time while a tool runs
+  await draw($, 'msg_old-t0', 'Something older.')
+  await finish($, 't2')
+  expect(await hasLine($, 'msg_old-t0', 'Something older.')).toEqual(false)
+  expect(valueOf(await receiptOf($, 'msg_1-t0', 'All done.'), 'Total tokens in')).toEqual('175.9k')
+  expect(valueOf(await receiptOf($, 'msg_0-t0', 'All done.'), 'Total tokens in')).toEqual('88.0k')
+})
+
+test('a helper that ends between two replies is on the next receipt', async ($, on) => {
+  core(on)
+  await $.turn.start({ text: 'one', turnId: 't1' })
+  await $.session.append(row('r1'))
+  await finish($, 't1')
+  await finish($, 'a1t', { agentId: 'a1' })
+  await $.turn.start({ text: 'two', turnId: 't2' })
+  await $.session.append(row('r2'))
+  await finish($, 't2')
+  expect(valueOf(await receiptOf($, 'r1'), 'Helpers')).toEqual('none')
+  expect(valueOf(await receiptOf($, 'r2'), 'Helpers')).toEqual('88.0k in / 154 out')
+})
+
 test('an interrupted reply gets a receipt with what is known: no token lines, not zeros', async ($, on) => {
   core(on)
   await $.turn.start({ text: 'hi', turnId: 't1' })

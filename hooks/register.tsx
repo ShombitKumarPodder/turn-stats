@@ -37,14 +37,14 @@ const usd = (u: SessionUsage | undefined) => (typeof u?.cost?.usd === 'number' ?
 export const register: Register = (on, options) => {
   // Model calls counted per main-loop turn, keyed by turnId.
   const calls = new Map<string, number>()
-  // What subagents used while the current main turn ran.
+  // What subagents used since the last main reply ended, so one that ends between two replies still counts.
   let sub = { runs: 0, input: 0, output: 0 }
   // What Claude Code reported when the current main turn began: limits and cost so far. A plain reading is free.
   let before: SessionUsage | undefined
   // The running main turn's last block of text: its stored row and its words. The words are compared, never kept.
   let last: { row: string; text: string } | undefined
-  // In each app, the block whose text changed most recently. While a turn runs, that is the one being written.
-  const writing = new Map<string, { id: string; text: string }>()
+  // The blocks whose text changed since the turn began, latest last. The latest in an app is usually the one being written.
+  const writing = new Map<string, { surface: string; id: string; text: string }>()
   // How long each drawn block was when last drawn, so an old block that is only drawn again is not taken for new.
   const lengths = new Map<string, number>()
 
@@ -52,7 +52,6 @@ export const register: Register = (on, options) => {
     if (e.agentId === undefined) {
       // Reset first: if the reading below fails, nothing of the last turn is left to be mistaken for this one's.
       calls.set(e.turnId, 0)
-      sub = { runs: 0, input: 0, output: 0 }
       last = before = undefined
       writing.clear() // whatever was drawn while idle is not this turn's reply
       before = await $.session.usage()
@@ -76,7 +75,7 @@ export const register: Register = (on, options) => {
   on('turn.complete', async ($, e, next) => {
     // The reply is whole. What each app was writing is fixed here, before anything below waits: a block drawn
     // from now on is not this reply being written.
-    const blocks = e.agentId === undefined ? [...writing.values()] : []
+    const blocks = e.agentId === undefined ? [...writing.values()].reverse() : [] // latest first
     if (e.agentId === undefined) writing.clear()
     const done = await next(e)
     const u = e.usage
@@ -123,15 +122,23 @@ export const register: Register = (on, options) => {
       at: Date.now(),
     }
     calls.delete(e.turnId)
+    sub = { runs: 0, input: 0, output: 0 }
 
     $.ui.status([seconds(stats.durationMs), ...(u ? [`in ${k(inputOf(u))}`, `out ${k(u.output_tokens)}`] : [])].join(' · '))
     // The numbers are kept, never written into the conversation: the ui.render hook below draws them.
     if (last !== undefined) {
       const { row, text } = last
       const added: Receipts = { [row]: JSON.parse(JSON.stringify(stats)) } // state holds plain data: no undefined
-      // An app names a drawn block its own way, and nothing ties that name to the stored row. So in each app, the
-      // block that was being written when the turn ended is the reply's last block if it shows the same words.
-      for (const block of blocks) if (block.id !== row && block.text.trim() === text) added[block.id] = row
+      // An app names a drawn block its own way, and nothing ties that name to the stored row, so it goes by the words.
+      // In each app the latest block is the reply if it shows its words, or their beginning: drawing can lag behind.
+      // If it is another block, scrolled into view, the reply is the latest one with exactly its words.
+      const known = await read($, receipts)
+      for (const surface of new Set(blocks.map(b => b.surface))) {
+        const here = blocks.filter(b => b.surface === surface && !(b.id in known)) // a block with numbers is an older reply
+        const latest = here[0]?.text.trim()
+        const block = latest && text.startsWith(latest) ? here[0] : here.find(b => b.text.trim() === text)
+        if (block && block.id !== row) added[block.id] = row
+      }
       await update($, receipts, keep(added), { lasts: 'transcript' })
     }
     return done // the reply's own text, unchanged
@@ -144,7 +151,9 @@ export const register: Register = (on, options) => {
     // Only notes which block is being written. turn.complete decides, once the reply is whole.
     if (lengths.get(id) !== e.props.text.length) {
       lengths.set(id, e.props.text.length)
-      writing.set(e.surface, { id, text: e.props.text })
+      const key = `${e.surface} ${id}`
+      writing.delete(key) // so that setting it puts it last
+      writing.set(key, { surface: e.surface, id, text: e.props.text })
     }
     const stats = numbersOf(await read($, receipts), id)
     if (stats === undefined) return next(e)
@@ -157,13 +166,13 @@ export const register: Register = (on, options) => {
     // In a narrow window the receipt narrows with it: the explanations wrap, the numbers stay in view.
     const width = Math.min(58, Math.max(32, (e.viewport?.columns ?? 58) - 2))
     // One line of the receipt: its name and plain explanation on the left, the number on the right.
-    const line = ([name, note, value]: Row) => (
-      <Box justifyContent="space-between" gap="md">
+    const line = ([name, note, value]: Row, big = false) => (
+      <Box justifyContent="space-between" gap="md" alignItems={big ? 'flex-end' : 'flex-start'}>
         <Box flexDirection="column" flexShrink={1}>
-          <Text>{name}</Text>
+          <Text bold={big}>{name}</Text>
           <Text dimColor size="footnote">{note}</Text>
         </Box>
-        <Box flexShrink={0}><Text mono>{value}</Text></Box>
+        <Box flexShrink={0}><Text mono bold={big} size={big ? 'title' : 'body'}>{value}</Text></Box>
       </Box>
     )
     return (
@@ -192,13 +201,7 @@ export const register: Register = (on, options) => {
             {e.surface === 'terminal'
               ? <Text dimColor>{'─'.repeat(width - 6)}</Text>
               : <Box height={0.1} backgroundColor="promptBorder" />}
-            <Box justifyContent="space-between" gap="md" alignItems="flex-end">
-              <Box flexDirection="column" flexShrink={1}>
-                <Text bold>{r.bottom[0]}</Text>
-                <Text dimColor size="footnote">{r.bottom[1]}</Text>
-              </Box>
-              <Box flexShrink={0}><Text bold mono size="title">{r.bottom[2]}</Text></Box>
-            </Box>
+            {line(r.bottom, true)}
             <Box justifyContent="center"><Text dimColor size="footnote">{r.footer}</Text></Box>
           </Box>
         )}
