@@ -1,3 +1,5 @@
+<img src=".claude-plugin/icon.png" width="120" alt="turn-stats icon: a stopwatch printing a receipt">
+
 # turn-stats
 
 [![Claude Code plugin](https://img.shields.io/badge/Claude_Code-plugin-7a5bd0?logo=claude&logoColor=white)](https://code.claude.com/docs/en/plugins)
@@ -7,56 +9,7 @@
 
 See what each reply cost you, in tokens, time and % of your limit. Uses zero tokens.
 
-<!-- Screenshot of the open receipt goes here: docs/receipt.png -->
-
-```
-REPLY RECEIPT
-Opus 5.5 · 22 Dec 2026, 21:04
-
-This reply
-  Time                                            20.3 s
-    How long you waited, tools included
-  Model calls                                          2
-    How many times Claude had to think
-  Tokens in                                        88.0k
-    Everything Claude read: the chat, files and tools
-  Reused from cache                                  52%
-    The part it had read before, which is much cheaper
-  Tokens out                                         154
-    What Claude wrote, including its thinking
-  Helpers                                           none
-    Extra tokens used by subagents
-
-Your limits
-  5-hour limit                                       34%
-    Used so far, all your chats together
-  Resets at                                        23:00
-    When the 5-hour limit starts again from zero
-  Replies left                                  about 30
-    A guess, based on your last few replies
-  Weekly limit                                       23%
-    Used so far in this 7-day period
-
-This session
-  Total tokens in                                  1.20M
-    Read since the session began, helpers included
-  Total tokens out                                 14.3k
-    Written since the session began
-  Context filled                                     22%
-    How full Claude's memory of this chat is
-
-Estimated value
-  This reply                                       $0.29
-    What it would cost at API prices
-  This session                                     $3.10
-    An estimate. On Pro or Max you are not billed this
-
-  ------------------------------------------------------
-  This reply took                                     2%
-    Share of your 5-hour limit
-
-This receipt used 0 tokens.
-```
+<img src="docs/receipt.png" width="480" alt="An open receipt under a reply. It lists, each with a short explanation, the reply's time and tokens, the 5-hour and weekly limits, the session's totals and the estimated value. At the bottom: This reply took less than 1% of the 5-hour limit.">
 
 turn-stats is a Claude Code plugin. Under each reply it draws one short line and an underlined phrase, **Show receipt** (in VS Code and the mobile apps, a plain label you can press):
 
