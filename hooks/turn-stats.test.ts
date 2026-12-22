@@ -10,9 +10,9 @@ const USAGE = {
 }
 
 // What $.session.usage() answers; no percentage stands for an API key.
-const usage = (percentUsed?: number): any => ({
+const usage = (percentUsed?: number, resetsAt?: string): any => ({
   startedAt: 0, context: { window: 200000 }, cost: {},
-  rateLimits: percentUsed === undefined ? [] : [{ kind: 'five_hour', percentUsed }],
+  rateLimits: percentUsed === undefined ? [] : [{ kind: 'five_hour', percentUsed, resetsAt }],
 })
 
 test('a main-loop turn gets a note with its time, calls and tokens', async ($, on) => {
@@ -86,6 +86,25 @@ test('the total adds up two turns and a subagent, input and output apart', async
   used = 34
   const second = await end('t2')
   expect(second.text).toContain('total in 263.9k / out 462 · 5h 34% (+2%)')
+})
+
+test('no share when the limit reset mid-reply, even if the percentage went up', async ($, on) => {
+  let now = usage(3, '2026-12-22T17:10:00.000Z')
+  on('turn.start', (_, e) => ({ turnId: e.turnId }))
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+  on('session.usage', () => ({ value: now }))
+  const reply = async (turnId: string, after: any) => {
+    await $.turn.start({ text: 'hi', turnId })
+    now = after
+    return (await $.turn.complete({
+      answer: 'ok', durationMs: 1000, isAborted: false, turnId, reason: 'answer', usage: USAGE,
+    })).text!
+  }
+
+  const reset = await reply('t1', usage(5, '2026-12-22T22:10:00.000Z'))
+  expect(reset.split(' · ').at(-1)).toEqual('5h 5%')
+  const sameWindow = await reply('t2', usage(7, '2026-12-22T22:10:00.000Z'))
+  expect(sameWindow.split(' · ').at(-1)).toEqual('5h 7% (+2%)')
 })
 
 test("this reply's share of the 5-hour limit", () => {

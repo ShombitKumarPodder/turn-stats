@@ -1,6 +1,6 @@
 {
   "name": "turn-stats",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "After each reply, shows its tokens, how long it took, the session's total and how much of your 5-hour limit is used. Also notifies you when your 5-hour usage limit resets",
   "author": {
     "name": "ShombitKumarPodder",
