@@ -4,15 +4,15 @@
     "name": "ShombitKumarPodder"
   },
   "metadata": {
-    "description": "turn-stats: shows tokens and duration after each Claude Code reply, and an optional alarm when your 5-hour limit resets",
-    "version": "0.5.1"
+    "description": "turn-stats: a line and a receipt under each Claude Code reply that explain its time, tokens and share of your limit, and an optional alarm when your 5-hour limit resets",
+    "version": "0.7.0"
   },
   "plugins": [
     {
       "name": "turn-stats",
       "source": "./",
-      "description": "After each reply, shows its tokens and how long it took, and notifies you when your 5-hour limit resets",
-      "version": "0.5.1"
+      "description": "Under each reply, a line with its time, tokens and share of your 5-hour limit, and a receipt that explains every number. Uses zero tokens. Also notifies you when your 5-hour limit resets",
+      "version": "0.7.0"
     }
   ]
 }

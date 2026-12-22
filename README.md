@@ -1,10 +1,67 @@
 # turn-stats
 
-A Claude Code plugin that tells you, after every reply, how many tokens it used and how long it took, plus the whole session's total and how much of your 5-hour limit is gone.
+See what each reply cost you, in tokens, time and % of your limit. Uses zero tokens.
+
+<!-- Screenshot of the open receipt goes here: docs/receipt.png -->
 
 ```
-⏱ 20.3 s · opus-5-5 · 2 calls · in 88.0k (52% cached) · out 154 · total in 1.20M / out 14.3k · 5h 34% (+2%)
+REPLY RECEIPT
+Opus 5.5 · 22 Dec 2026, 21:04
+
+This reply
+  Time                                            20.3 s
+    How long you waited, tools included
+  Model calls                                          2
+    How many times Claude had to think
+  Tokens in                                        88.0k
+    Everything Claude read: the chat, files and tools
+  Reused from cache                                  52%
+    The part it had read before, which is much cheaper
+  Tokens out                                         154
+    What Claude wrote, including its thinking
+  Helpers                                           none
+    Extra tokens used by subagents
+
+Your limits
+  5-hour limit                                       34%
+    Used so far, all your chats together
+  Resets at                                        23:00
+    When the 5-hour limit starts again from zero
+  Replies left                                  about 30
+    A guess, based on your last few replies
+  Weekly limit                                       23%
+    Used so far in this 7-day period
+
+This session
+  Total tokens in                                  1.20M
+    Read since the session began, helpers included
+  Total tokens out                                 14.3k
+    Written since the session began
+  Context filled                                     22%
+    How full Claude's memory of this chat is
+
+Estimated value
+  This reply                                       $0.29
+    What it would cost at API prices
+  This session                                     $3.10
+    An estimate. On Pro or Max you are not billed this
+
+  ------------------------------------------------------
+  This reply took                                     2%
+    Share of your 5-hour limit
+
+This receipt used 0 tokens.
 ```
+
+turn-stats is a Claude Code plugin. Under each reply it draws one short line and an underlined phrase, **Show receipt** (in VS Code and the mobile apps, a plain label you can press):
+
+```
+20.3 s · 88.0k in · 154 out · 5h 34% (+2%)   Show receipt
+```
+
+The line gives the time, the tokens in and out, how much of your 5-hour limit is used and, in brackets, how much this reply took. Click **Show receipt** to open the receipt above. It is like a shop bill, and every line has a plain explanation. Click **Hide receipt** to close it.
+
+Nothing is added that the model reads. The numbers are kept as notices in that session's own file on your computer, and notices are never sent to the model. That is why the plugin uses zero tokens.
 
 The reply's time, input and output also appear on the status line.
 
@@ -32,38 +89,23 @@ In the Claude desktop app, where `/plugin` does not run: click **+** next to the
 
 ## What the numbers mean
 
-| Part | Meaning | Rough price vs. normal input |
-| --- | --- | --- |
-| **in** | Everything sent to the model in this reply, over all its calls | 1×, or ~1.25× to 2× once for what is stored in the cache |
-| **% cached** | The part of **in** the model had already seen, served from the prompt cache | ~0.1× |
-| **out** | Tokens the model generated: thinking, text and tool calls | ~5× |
-| **calls** | Model requests in the reply: one, plus one per round of tool results | |
-| **⏱** | Wall-clock time, including tools running and any compaction | |
-| **+1 agent** | Subagents that ran during the reply, and their input/output. Not included in the reply's own **in** and **out** | |
-| **total** | The whole session so far, input and output apart, subagents included | |
-| **5h** | How much of your 5-hour limit is used, and in brackets how far it moved since the last reply here | |
+Each line of the receipt explains itself. A few things are worth knowing:
 
-The model is stateless, so the whole conversation is sent again on every call. The cache is what keeps that cheap.
-
-About the **total**:
-
-- It is kept with the conversation, so it is still there when you close and reopen the session. `/clear` starts it again from zero, and rewinding the conversation takes it back too.
-- In a session that was already running when you installed or updated turn-stats, it counts from that moment.
-
-About **5h**:
-
-- A small reply often shows `(+<1%)`: it did use something, just not enough to move the number.
-- The limit is shared by everything on your account. Whatever other chats used since the last reply here is counted in the brackets too.
-- The brackets are left out on the first reply after opening a session, when there is nothing to compare with, and when the limit reset in between.
-- With an API key there is no 5-hour limit, and this part is not shown.
-
-None of this costs tokens: turn-stats makes no model calls, and the note is never sent to the model.
+- **The dollar figures are an estimate, not a bill.** They show what the tokens would cost at API prices, by Claude Code's own count. On a Pro or Max subscription you are not charged them.
+- **Tokens in** is large because Claude reads the whole conversation again on every call. The cache keeps that cheap.
+- **This reply took**, and the share in brackets on the closed line, is how far the limit moved since your previous reply in this session. The limit is shared by your whole account, so what other chats used in between is counted too. `<1%` means it moved too little to see.
+- **Replies left** is a guess. It appears once at least 5 replies have together used at least 3 points of the limit.
+- "Started again from zero during this reply" also shows when the limit reset while this session was idle.
+- A line with no value is left out. With an API key there are no limits, so the bottom line shows the reply's tokens instead of a share. An interrupted reply has no token counts.
+- The last 20 replies keep their line and receipt, and the numbers in a receipt never change. Older replies lose theirs, but the session's totals still count them.
+- A reply with no text gets no line, and one written while no app was showing the session may not get one either.
+- The session's totals are still there when you close and reopen it. `/clear` starts them again from zero. In a session that was already running when you installed or updated turn-stats, they count from that moment.
 
 ## The 5-hour reset alarm
 
 After each reply Claude Code reports your plan's 5-hour window and when it resets. turn-stats books one notification for that moment with the Claude app, so it fires even if you have stepped away. A new window replaces the old alarm, so you never get two.
 
-- To turn it off: open the plugin's settings (Plugins menu in the desktop app, or `/plugin` in a terminal) and switch off **5-hour reset alarm**. The token note keeps working.
+- To turn it off: open the plugin's settings (Plugins menu in the desktop app, or `/plugin` in a terminal) and switch off **5-hour reset alarm**. The line and the receipt keep working.
 - It only works on a Claude subscription (Pro, Max). With an API key there is no 5-hour window and nothing is booked.
 - A window starts with your first message after a reset, so the next alarm is booked once you use Claude again.
 - Notifications must be allowed for the Claude app (on a Mac: System Settings → Notifications).
@@ -73,7 +115,7 @@ After each reply Claude Code reports your plan's 5-hour window and when it reset
 
 The same repository also carries a Codex version: a `Stop` hook in [`codex/stop-hook.mjs`](codex/stop-hook.mjs), declared in `.codex-plugin/plugin.json`. It has not been run in Codex yet. Reports are welcome.
 
-- After each turn it shows a line like `⏱ 12.3 s · 2 calls · in 21.5k (cached 20.0k, new 1.5k) · out 300`. Codex shows hook messages as a warning line.
+- It has no receipt. After each turn it still shows its one line, like `⏱ 12.3 s · 2 calls · in 21.5k (cached 20.0k, new 1.5k) · out 300`. Codex shows hook messages as a warning line.
 - It needs Node.js on your PATH.
 - Codex skips plugin hooks until you trust them: run `/hooks` in Codex and approve this one.
 - The reset alarm is a background timer: macOS and Linux only, and lost if the computer restarts. Turn it off by setting `TURN_STATS_RESET_ALARM=0` in your environment.
@@ -81,15 +123,19 @@ The same repository also carries a Codex version: a `Stop` hook in [`codex/stop-
 
 ## Privacy and what it runs
 
-turn-stats runs no commands, starts no processes, reads no files and makes no network requests. It only reads the token counts, the duration and the 5-hour limit's percentage and reset time that Claude Code already reports, shows them in the note and on the status line, and books the reset notification through Claude Code. It stores one thing: the session's two total numbers, which Claude Code keeps in that session's own transcript on your computer. Nothing is sent anywhere.
+turn-stats runs no commands, starts no processes, reads no files and makes no network requests. It reads the numbers that Claude Code already reports: the token counts, the duration, the cost estimate, how full the context is, and each limit's percentage and reset time. It draws them under the reply and on the status line, and books the reset notification through Claude Code.
+
+While a reply is being written, it also looks at the words of the reply's last block of text, only to find which drawn block the line belongs under. Those words are compared in memory and are never stored or sent anywhere.
+
+It stores four things: the numbers of the last 20 replies (numbers, the model's name and the limit's reset time, never any text of the conversation), a short pointer from the app's own name for a drawn block to those numbers, the session's two totals, and the last 10 shares, used for **Replies left**. Claude Code keeps these in that session's own transcript file on your computer, as notices that are never sent to the model. Whether a receipt is open or closed is remembered only while the session runs. Nothing is sent anywhere.
 
 The Codex version is different: it reads the current Codex session file (`transcript_path`) to find the token counts, writes one small file in the plugin's data folder to remember the alarm it booked, and starts one background `sleep` process that shows the notification at reset time. It makes no network requests.
 
 ## Customise
 
-The note is built by `formatReport` in [`hooks/report.ts`](hooks/report.ts). Change it to show a table or a cost estimate.
-
-The alarm text is `RESET_MESSAGE` in [`hooks/register.ts`](hooks/register.ts).
+- The closed line is built by `shortLine` and the receipt's lines by `receipt`, both in [`hooks/report.ts`](hooks/report.ts).
+- The limit rules are in [`hooks/limits.ts`](hooks/limits.ts).
+- The alarm text is `RESET_MESSAGE` in [`hooks/register.tsx`](hooks/register.tsx).
 
 ## Develop
 

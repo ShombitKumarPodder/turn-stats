@@ -1,35 +1,13 @@
-// What one finished turn measured. register.ts fills this in; formatReport turns it into the note.
+// Turns what one finished turn measured (Stats, filled in by register.tsx) into what is drawn under a reply:
+// the closed line, and the receipt with a plain explanation beside every number.
 
-import type { Total } from '../types'
+import type { Stats } from '../types'
 
-export type Stats = {
-  /** Wall-clock length of the turn: model time + tools running + any compaction. */
-  durationMs: number
-  /** How many model calls (API requests) the turn made: 1 + one per round of tool results. */
-  calls: number
-  /** Input tokens served from the prompt cache (cheap: ~0.1x). */
-  cacheRead: number
-  /** Input tokens processed fresh and stored in the cache for next time (~1.25x-2x, once). */
-  cacheWrite: number
-  /** Input tokens processed with no caching at all (1x). */
-  fresh: number
-  /** Tokens the model generated: thinking + visible text + tool calls (~5x input). */
-  output: number
-  /** Which model answered. */
-  model?: string
-  /** Subagents that ran during this turn, and what they used (not included above). */
-  subagents: { runs: number; input: number; output: number }
-  /** 'answer' | 'aborted' | 'refusal' | 'error'. */
-  reason: string
-  /** The whole session so far, subagents included. */
-  total: Total
-  /** Percent of the 5-hour limit used, now and when the turn began. Absent without a subscription. */
-  fiveHour?: { used: number; before?: number }
-}
+export type { Stats }
 
-/** 12345 -> "12.3k", 950 -> "950". */
+/** 12345 -> "12.3k", 950 -> "950". From 999,950 up it is millions, so it never reads "1000.0k". */
 export const k = (n: number): string =>
-  n >= 1_000_000 ? `${(n / 1_000_000).toFixed(2)}M` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : `${n}`
+  n >= 999_950 ? `${(n / 1_000_000).toFixed(2)}M` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : `${n}`
 
 // Round first, then split, so 119.6 s reads "2 min 0 s", not "1 min 60 s".
 export const seconds = (ms: number): string => {
@@ -43,32 +21,86 @@ export const seconds = (ms: number): string => {
 export const shortModel = (m: string): string =>
   m.replace(/^claude-/, '').replace(/\[.*\]$/, '').replace(/-\d{8}$/, '')
 
-// This reply's share. Nothing when the start is unknown or the window reset mid-reply (the difference is negative).
-const share = ({ used, before }: { used: number; before?: number }): string => {
-  if (before === undefined || used < before) return ''
-  const points = Math.round((used - before) * 10) / 10
-  return points === 0 ? ' (+<1%)' : ` (+${points}%)`
+/** "claude-opus-5-5[1m]" -> "Opus 5.5". A name of another shape is shown as it is, not guessed at. */
+export const niceModel = (m: string): string => {
+  const short = shortModel(m)
+  if (!/^[a-z]+(-\d+)+$/.test(short)) return short
+  const [name = '', ...version] = short.split('-')
+  return `${name.charAt(0).toUpperCase()}${name.slice(1)} ${version.join('.')}`
 }
 
+// A share of the limit, in points: 0 means it did not move a visible amount.
+const points = (took: number): string => (took === 0 ? '<1%' : `${took}%`)
+const clock = (d: Date): string => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+const day = (d: Date, year?: 'numeric'): string => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year })
+const dollars = (n: number): string => `$${n.toFixed(2)}`
+
+/** The closed line under a reply: "20.3 s · 88.0k in · 154 out · 5h 34% (+2%)". */
+export const shortLine = (s: Stats): string => {
+  const f = s.fiveHour
+  return [
+    seconds(s.durationMs),
+    ...(s.noUsage ? [] : [`${k(s.cacheRead + s.cacheWrite + s.fresh)} in`, `${k(s.output)} out`]),
+    ...(f ? [`5h ${f.used}%${f.took === undefined ? '' : ` (+${points(f.took)})`}`] : []),
+  ].join(' · ')
+}
+
+/** One line of the receipt: its name, a plain explanation, and the number. */
+export type Row = [name: string, note: string, value: string]
+export type Receipt = { title: string; sub: string; sections: { title: string; rows: Row[] }[]; bottom: Row; footer: string }
+
 /**
- * The note shown under each reply, on one line:
- *   ⏱ 20.3 s · opus-5-5 · 2 calls · in 88.0k (52% cached) · out 154 · total in 1.20M / out 14.3k · 5h 34% (+2%)
- * Extras appear only when they say something: subagents when any ran, the reason when it isn't a normal answer.
+ * The receipt of one reply. A line with no value is left out, and so is a section with no lines.
+ * It is built from the stored numbers alone, so an old receipt always reads as it did that moment.
  */
-export function formatReport(s: Stats): string {
+export function receipt(s: Stats): Receipt {
   const input = s.cacheRead + s.cacheWrite + s.fresh
-  const hit = input > 0 ? ` (${Math.round((s.cacheRead / input) * 100)}% cached)` : ''
-  const parts = [
-    `⏱ ${seconds(s.durationMs)}`,
-    ...(s.model ? [shortModel(s.model)] : []),
-    `${s.calls} call${s.calls === 1 ? '' : 's'}`,
-    `in ${k(input)}${hit}`,
-    `out ${k(s.output)}`,
-  ]
+  const known = !s.noUsage // an interrupted reply has no token counts: its token lines are left out, not shown as 0
   const a = s.subagents
-  if (a.runs > 0) parts.push(`+${a.runs} agent${a.runs === 1 ? '' : 's'} ${k(a.input)}/${k(a.output)}`)
-  if (s.reason !== 'answer') parts.push(s.reason)
-  parts.push(`total in ${k(s.total.input)} / out ${k(s.total.output)}`)
-  if (s.fiveHour) parts.push(`5h ${s.fiveHour.used}%${share(s.fiveHour)}`)
-  return parts.join(' · ')
+  const f = s.fiveHour
+  const at = s.at === undefined ? undefined : new Date(s.at)
+  const reset = f?.resetsAt === undefined || Number.isNaN(Date.parse(f.resetsAt)) ? undefined : new Date(f.resetsAt)
+  // A clock time, not a countdown, so it stays true however late the receipt is opened. The date only when it is another day.
+  const resetAt = reset && (at && reset.toDateString() !== at.toDateString() ? `${day(reset)}, ${clock(reset)}` : clock(reset))
+  const time: Row = ['Time', 'How long you waited, tools included', seconds(s.durationMs)]
+  const rows = (list: (Row | false | undefined)[]): Row[] => list.filter((r): r is Row => Boolean(r))
+
+  const sections = [
+    { title: 'This reply', rows: rows([
+      time,
+      ['Model calls', 'How many times Claude had to think', `${s.calls}`],
+      known && ['Tokens in', 'Everything Claude read: the chat, files and tools', k(input)],
+      known && input > 0 && ['Reused from cache', 'The part it had read before, which is much cheaper', `${Math.round((s.cacheRead / input) * 100)}%`],
+      known && ['Tokens out', 'What Claude wrote, including its thinking', k(s.output)],
+      ['Helpers', 'Extra tokens used by subagents', a.runs > 0 ? `${k(a.input)} in / ${k(a.output)} out` : 'none'],
+    ]) },
+    { title: 'Your limits', rows: rows([
+      f && ['5-hour limit', f.isNew ? 'Started again from zero during this reply' : 'Used so far, all your chats together', `${f.used}%`],
+      resetAt !== undefined && ['Resets at', 'When the 5-hour limit starts again from zero', resetAt],
+      s.left !== undefined && ['Replies left', 'A guess, based on your last few replies', `about ${s.left}`],
+      s.weekly !== undefined && ['Weekly limit', 'Used so far in this 7-day period', `${s.weekly}%`],
+    ]) },
+    { title: 'This session', rows: rows([
+      ['Total tokens in', 'Read since the session began, helpers included', k(s.total.input)],
+      ['Total tokens out', 'Written since the session began', k(s.total.output)],
+      s.context !== undefined && ['Context filled', "How full Claude's memory of this chat is", `${Math.round(s.context)}%`],
+    ]) },
+    { title: 'Estimated value', rows: rows([
+      // This reply's value is the session's after it, less the session's before it. Never below zero.
+      s.cost?.before !== undefined && ['This reply', 'What it would cost at API prices', dollars(Math.max(0, s.cost.session - s.cost.before))],
+      s.cost !== undefined && ['This session', 'An estimate. On Pro or Max you are not billed this', dollars(s.cost.session)],
+    ]) },
+  ].filter(section => section.rows.length > 0)
+
+  return {
+    title: 'REPLY RECEIPT',
+    sub: [s.model && niceModel(s.model), at && `${day(at, 'numeric')}, ${clock(at)}`].filter(Boolean).join(' · '),
+    sections,
+    // With nothing to compare with (a first reply, an API key) the share gives way to the reply's tokens,
+    // and with no token counts either, to its time.
+    bottom: f?.took !== undefined
+      ? ['This reply took', f.isNew ? 'Share of your new 5-hour limit' : 'Share of your 5-hour limit', points(f.took)]
+      : known ? ['This reply took', 'Tokens in and out together', k(input + s.output)] : ['This reply took', time[1], time[2]],
+    footer: 'This receipt used 0 tokens.',
+  }
 }
