@@ -1,6 +1,6 @@
 {
   "name": "turn-stats",
-  "version": "0.7.3",
+  "version": "0.8.0",
   "description": "Under each reply, a line with its time, tokens and share of your 5-hour limit, and a receipt that explains every number. Uses zero tokens. Also notifies you when your 5-hour limit resets",
   "author": {
     "name": "ShombitKumarPodder",

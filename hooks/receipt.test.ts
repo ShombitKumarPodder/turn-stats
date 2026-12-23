@@ -117,6 +117,23 @@ test("the effort level stands right after the model, and a receipt without one r
   expect(shortLine({ ...FULL, effort: ['high', 'high'] })).toEqual(shortLine(FULL)) // the closed line does not change
 })
 
+test('a rebuilt cache has its own line, right after the cache, with the cause when it is known', () => {
+  const MINUTE = 60_000
+  const row = (rebuilt: Stats['rebuilt'], more: Partial<Stats> = {}) =>
+    receipt({ ...FULL, rebuilt, ...more }).sections[0]?.rows.find(r => r[0] === 'Cache rebuilt')
+  expect(names({ ...FULL, rebuilt: { tokens: 80_000 } }, 'This reply'))
+    .toEqual(['Time', 'Model calls', 'Tokens in', 'Reused from cache', 'Cache rebuilt', 'Tokens out', 'Helpers'])
+  expect(row({ tokens: 80_000 })).toEqual(['Cache rebuilt', 'Read again, which costs more. The cache could not be reused', '80.0k'])
+  expect(row({ tokens: 80_000, why: 'model' })?.[1]).toEqual('Read again, which costs more. The model changed, and each model has its own cache')
+  const idle = (minutes: number) => row({ tokens: 80_000, why: 'idle', idleMs: minutes * MINUTE })?.[1]
+  expect(idle(72)).toEqual('Read again, which costs more. The chat was idle for 1 h 12 min, so the cache had expired')
+  const time = (minutes: number) => idle(minutes)?.match(/idle for (.*), so/)?.[1]
+  expect([12, 59.6, 60, 119.6, 23 * 60 + 59, 24 * 60, 47 * 60, 48 * 60].map(time))
+    .toEqual(['12 min', '1 h', '1 h', '2 h', '23 h 59 min', '1 day', '2 days', '2 days'])
+  expect(row({ tokens: 80_000 }, { noUsage: true })?.[2]).toEqual('80.0k') // an interrupted reply: its finished calls were measured
+  expect(shortLine({ ...FULL, rebuilt: { tokens: 80_000 } })).toEqual(shortLine(FULL)) // the closed line does not change
+})
+
 test('the closed line', () => {
   expect(shortLine(FULL)).toEqual('20.3 s · 88.0k in · 154 out · 5h 34% (+2%)')
   expect(shortLine({ ...FULL, fiveHour: { used: 34, took: 0 } })).toEqual('20.3 s · 88.0k in · 154 out · 5h 34% (+<1%)')
