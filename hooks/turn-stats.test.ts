@@ -422,6 +422,38 @@ test('the weekly limit, the context and the value come from the two free reading
   expect(all).toContain('$3.10')
 })
 
+test("the effort level comes from the main conversation's model calls, which go on unchanged", async ($, on) => {
+  core(on)
+  const sent: unknown[] = []
+  on('turn.step', async function* (_, e) {
+    sent.push(e.effort)
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'end_turn', usage: null }
+  })
+  let n = 0
+  // One reply whose model calls have these levels, with a helper's call in between. Answers the receipt's header.
+  const header = async (...efforts: any[]) => {
+    const turnId = `t${++n}`
+    const step = async (index: number, effort: any, agentId?: string) => {
+      for await (const _ of $.turn.step({ turnId: agentId ?? turnId, index, model: 'claude-opus-5-5', messageCount: 3, effort, agentId }));
+    }
+    await $.turn.start({ text: 'hi', turnId })
+    await step(0, 'max', 'a1') // a subagent's own level, before the first call here and after the last
+    for (const [index, effort] of efforts.entries()) await step(index, effort)
+    await step(1, 'max', 'a1')
+    await $.session.append(row(turnId))
+    await finish($, turnId)
+    return (await receiptOf($, turnId)).find(text => text.startsWith('Opus 5.5'))?.replace(/ · \d.*/, '')
+  }
+
+  expect(await header('high', 'high')).toEqual('Opus 5.5 · High effort')
+  expect(await header('medium', 'low', 'high')).toEqual('Opus 5.5 · Medium to high effort')
+  expect(await header(undefined)).toEqual('Opus 5.5') // a model without effort
+  expect(await header(50)).toEqual('Opus 5.5') // a number has no name
+  expect(await header('high', 50)).toEqual('Opus 5.5')
+  expect(await header()).toEqual('Opus 5.5') // nothing is left over from the reply before
+  expect(sent.filter(effort => effort !== 'max')).toEqual(['high', 'high', 'medium', 'low', 'high', undefined, 50, 'high', 50])
+})
+
 const OLD: Stats = {
   durationMs: 4000, calls: 1, cacheRead: 0, cacheWrite: 0, fresh: 0, output: 0,
   subagents: { runs: 0, input: 0, output: 0 }, total: { input: 0, output: 0 },
@@ -432,6 +464,7 @@ test('a reopened session shows its old receipts, under the row and under the nam
   const stored = { 'row-1': OLD, 'msg_7-t0': 'row-1', 'msg_8-t0': 'row-gone' }
   on('state.get', { plugin: 'turn-stats', key: 'receipts' }, () => ({ value: { value: stored, version: 1 } }))
   expect(valueOf(await receiptOf($, 'row-1'), 'Time')).toEqual('4.0 s')
+  expect((await receiptOf($, 'row-1')).join()).not.toContain('effort') // stored before the level was kept
   expect(valueOf(await receiptOf($, 'msg_7-t0'), 'Time')).toEqual('4.0 s')
   expect(await hasLine($, 'msg_8-t0')).toEqual(false) // its numbers are gone: no line, not an error
 })

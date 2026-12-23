@@ -5,14 +5,14 @@
   },
   "metadata": {
     "description": "turn-stats: a line and a receipt under each Claude Code reply that explain its time, tokens and share of your limit, and an optional alarm when your 5-hour limit resets",
-    "version": "0.7.2"
+    "version": "0.7.3"
   },
   "plugins": [
     {
       "name": "turn-stats",
       "source": "./",
       "description": "Under each reply, a line with its time, tokens and share of your 5-hour limit, and a receipt that explains every number. Uses zero tokens. Also notifies you when your 5-hour limit resets",
-      "version": "0.7.2"
+      "version": "0.7.3"
     }
   ]
 }

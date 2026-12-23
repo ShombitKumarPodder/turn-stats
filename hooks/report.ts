@@ -29,6 +29,12 @@ export const niceModel = (m: string): string => {
   return `${name.charAt(0).toUpperCase()}${name.slice(1)} ${version.join('.')}`
 }
 
+/** ["medium", "xhigh"] -> "Medium to extra high effort", ["high", "high"] -> "High effort". */
+const effortText = (levels: [string, string]): string => {
+  const text = [...new Set(levels)].map(l => (l === 'xhigh' ? 'extra high' : l)).join(' to ')
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)} effort`
+}
+
 // A share of the limit, in points: 0 means it did not move a visible amount.
 const points = (took: number): string => (took === 0 ? '<1%' : `${took}%`)
 const clock = (d: Date): string => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
@@ -94,7 +100,7 @@ export function receipt(s: Stats): Receipt {
 
   return {
     title: 'REPLY RECEIPT',
-    sub: [s.model && niceModel(s.model), at && `${day(at, 'numeric')}, ${clock(at)}`].filter(Boolean).join(' · '),
+    sub: [s.model && niceModel(s.model), s.effort && effortText(s.effort), at && `${day(at, 'numeric')}, ${clock(at)}`].filter(Boolean).join(' · '),
     sections,
     // With nothing to compare with (a first reply, an API key) the share gives way to the reply's tokens,
     // and with no token counts either, to its time.

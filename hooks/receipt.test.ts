@@ -107,6 +107,16 @@ test('helpers and the header', () => {
   expect(receipt({ ...FULL, model: 'claude-3-5-sonnet-20241022' }).sub).toEqual('3-5-sonnet · 22 Dec 2026, 21:04')
 })
 
+test("the effort level stands right after the model, and a receipt without one reads as before", () => {
+  const sub = (effort: Stats['effort']) => receipt({ ...FULL, effort }).sub
+  expect(sub(['high', 'high'])).toEqual('Opus 5.5 · High effort · 22 Dec 2026, 21:04')
+  expect(sub(['xhigh', 'xhigh'])).toEqual('Opus 5.5 · Extra high effort · 22 Dec 2026, 21:04')
+  expect(sub(['medium', 'high'])).toEqual('Opus 5.5 · Medium to high effort · 22 Dec 2026, 21:04')
+  expect(sub(['low', 'xhigh'])).toEqual('Opus 5.5 · Low to extra high effort · 22 Dec 2026, 21:04')
+  expect(sub(undefined)).toEqual('Opus 5.5 · 22 Dec 2026, 21:04')
+  expect(shortLine({ ...FULL, effort: ['high', 'high'] })).toEqual(shortLine(FULL)) // the closed line does not change
+})
+
 test('the closed line', () => {
   expect(shortLine(FULL)).toEqual('20.3 s · 88.0k in · 154 out · 5h 34% (+2%)')
   expect(shortLine({ ...FULL, fiveHour: { used: 34, took: 0 } })).toEqual('20.3 s · 88.0k in · 154 out · 5h 34% (+<1%)')
