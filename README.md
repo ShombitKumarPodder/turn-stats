@@ -51,6 +51,7 @@ Each line of the receipt explains itself. A few things are worth knowing:
 
 - **The dollar figures are an estimate, not a bill.** They show what the tokens would cost at API prices, by Claude Code's own count. On a Pro or Max subscription you are not charged them.
 - **Tokens in** is large because Claude reads the whole conversation again on every call. The cache keeps that cheap.
+- **Cache rebuilt** appears only when Claude had to read a large part of the chat again. It happens after a long break or a model change, and it makes that reply cost more.
 - **This reply took**, and the share in brackets on the closed line, is how far the limit moved since your previous reply in this session. The limit is shared by your whole account, so what other chats used in between is counted too. `<1%` means it moved too little to see.
 - **Replies left** is a guess. It appears once at least 5 replies have together used at least 3 points of the limit.
 - "Started again from zero during this reply" also shows when the limit reset while this session was idle.
@@ -85,7 +86,7 @@ turn-stats runs no commands, starts no processes, reads no files and makes no ne
 
 While a reply is being written, it also looks at the words of the reply's last block of text, only to find which drawn block the line belongs under. Those words are compared in memory and are never stored or sent anywhere.
 
-It stores four things: the numbers of the last 20 replies (numbers, the model's name and the limit's reset time, never any text of the conversation), a short pointer from the app's own name for a drawn block to those numbers, the session's two totals, and the last 10 shares, used for **Replies left**. Claude Code keeps these in that session's own transcript file on your computer, as notices that are never sent to the model. Whether a receipt is open or closed is remembered only while the session runs. Nothing is sent anywhere.
+It stores five things: the numbers of the last 20 replies (numbers, the names of the model and its effort level, the cause of a rebuilt cache and the limit's reset time, never any text of the conversation), a short pointer from the app's own name for a drawn block to those numbers, the session's two totals, the last 10 shares, used for **Replies left**, and the last model call's size, time and model, used for **Cache rebuilt**. Claude Code keeps these in that session's own transcript file on your computer, as notices that are never sent to the model. Whether a receipt is open or closed is remembered only while the session runs. Nothing is sent anywhere.
 
 The Codex version is different: it reads the current Codex session file (`transcript_path`) to find the token counts, writes one small file in the plugin's data folder to remember the alarm it booked, and starts one background `sleep` process that shows the notification at reset time. It makes no network requests.
 

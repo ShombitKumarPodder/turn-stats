@@ -1,7 +1,7 @@
 // Turns what one finished turn measured (Stats, filled in by register.tsx) into what is drawn under a reply:
 // the closed line, and the receipt with a plain explanation beside every number.
 
-import type { Stats } from '../types'
+import type { Rebuilt, Stats } from '../types'
 
 export type { Stats }
 
@@ -34,6 +34,20 @@ const effortText = (levels: [string, string]): string => {
   const text = [...new Set(levels)].map(l => (l === 'xhigh' ? 'extra high' : l)).join(' to ')
   return `${text.charAt(0).toUpperCase()}${text.slice(1)} effort`
 }
+
+/** 4320000 -> "1 h 12 min". Minutes under an hour, whole days from a day up. */
+const idleTime = (ms: number): string => {
+  const minutes = Math.round(ms / 60_000)
+  if (minutes < 60) return `${minutes} min`
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ''}`
+  const days = Math.round(minutes / (24 * 60))
+  return `${days} day${days === 1 ? '' : 's'}`
+}
+
+const rebuiltNote = ({ why, idleMs = 0 }: Rebuilt): string => `Read again, which costs more. ${
+  why === 'idle' ? `The chat was idle for ${idleTime(idleMs)}, so the cache had expired`
+  : why === 'model' ? 'The model changed, and each model has its own cache'
+  : 'The cache could not be reused'}`
 
 // A share of the limit, in points: 0 means it did not move a visible amount.
 const points = (took: number): string => (took === 0 ? '<1%' : `${took}%`)
@@ -77,6 +91,7 @@ export function receipt(s: Stats): Receipt {
       ['Model calls', 'How many times Claude had to think', `${s.calls}`],
       known && ['Tokens in', 'Everything Claude read: the chat, files and tools', k(input)],
       known && input > 0 && ['Reused from cache', 'The part it had read before, which is much cheaper', `${Math.round((s.cacheRead / input) * 100)}%`],
+      s.rebuilt && ['Cache rebuilt', rebuiltNote(s.rebuilt), k(s.rebuilt.tokens)],
       known && ['Tokens out', 'What Claude wrote, including its thinking', k(s.output)],
       ['Helpers', 'Extra tokens used by subagents', a.runs > 0 ? `${k(a.input)} in / ${k(a.output)} out` : 'none'],
     ]) },

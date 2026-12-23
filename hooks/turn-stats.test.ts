@@ -454,6 +454,74 @@ test("the effort level comes from the main conversation's model calls, which go 
   expect(sent.filter(effort => effort !== 'max')).toEqual(['high', 'high', 'medium', 'low', 'high', undefined, 50, 'high', 50])
 })
 
+// A session whose model calls answer with these usages in turn (null: the call failed), each one streaming a word.
+const calling = (on: any) => {
+  const answers: any[] = []
+  on('turn.step', async function* (_: any, e: any) {
+    yield { kind: 'text', index: 0, text: 'word' }
+    return { turnId: e.turnId, index: e.index, answer: 'word', toolUses: [], stopReason: 'end_turn', usage: answers.shift() }
+  })
+  let messageCount = 1
+  // One reply with these calls. A call is its usage, or its usage and the subagent that made it.
+  return async ($: any, turnId: string, list: any[], more: object = {}) => {
+    await $.turn.start({ text: 'hi', turnId })
+    for (const [index, call] of list.entries()) {
+      const [answer, agentId] = Array.isArray(call) ? call : [call]
+      answers.push(answer)
+      const stream = $.turn.step({ turnId: agentId ?? turnId, index, model: 'any', messageCount: agentId ? 1 : (messageCount += 2), agentId })
+      const chunks: any[] = []
+      let step = await stream.next()
+      for (; !step.done; step = await stream.next()) chunks.push(step.value)
+      // What the call streams and returns goes on unchanged.
+      expect(chunks).toEqual([{ kind: 'text', index: 0, text: 'word' }])
+      expect(step.value).toEqual({ turnId: agentId ?? turnId, index, answer: 'word', toolUses: [], stopReason: 'end_turn', usage: answer })
+    }
+    await $.session.append(row(turnId))
+    await finish($, turnId, more)
+    return receiptOf($, turnId)
+  }
+}
+const cached = (read: number, write: number, model = 'claude-opus-5-5') => ({
+  input_tokens: 2, output_tokens: 10, cache_read_input_tokens: read, cache_creation_input_tokens: write, model,
+  ephemeral_1h_input_tokens: write, ephemeral_5m_input_tokens: 0,
+})
+
+test('one rebuilt call among several in a reply is found, and a normal reply has no such line', async ($, on) => {
+  core(on)
+  const reply = calling(on)
+  expect(await reply($, 't1', [cached(0, 80_000), cached(80_000, 1_000)])).not.toContain('Cache rebuilt')
+  const all = await reply($, 't2', [cached(81_000, 500), cached(0, 82_000), cached(82_000, 500)])
+  expect(valueOf(all, 'Cache rebuilt')).toEqual('81.5k')
+  expect(all).toContain('Read again, which costs more. The cache could not be reused')
+  expect(await reply($, 't3', [cached(82_500, 500)])).not.toContain('Cache rebuilt') // not left over from the reply before
+  expect(await reply($, 't4', [cached(0, 83_500, 'claude-fable-5-2')])).toContain('Read again, which costs more. The model changed, and each model has its own cache')
+})
+
+test("a subagent's calls and a failed call change nothing, and an interrupted reply's last call still counts", async ($, on) => {
+  core(on)
+  const reply = calling(on)
+  let saves = 0
+  on('state.set', { plugin: 'turn-stats', key: 'lastCall' }, (_: any, e: any, next: any) => (saves++, next(e)))
+  // The subagent reads nothing back, on another model: its cache is its own.
+  const first = await reply($, 't1', [cached(0, 80_000), [cached(0, 60_000, 'claude-haiku-5-5'), 'a1'], null, cached(80_000, 500)])
+  expect(first).not.toContain('Cache rebuilt')
+  expect(saves).toEqual(1) // once a reply, not once a call
+  await reply($, 't2', [cached(0, 200_000, 'claude-fable-5-2')], { isAborted: true, reason: 'aborted', usage: undefined })
+  expect(await reply($, 't3', [cached(200_000, 500, 'claude-fable-5-2')])).not.toContain('Cache rebuilt')
+})
+
+test('a reopened session is compared with the last call before it was closed', async ($, on) => {
+  core(on)
+  const reply = calling(on)
+  const value = { cached: 80_000, lifeMs: 3_600_000, messages: 2, model: 'claude-opus-5-5', at: Date.now() - 72 * 60_000 }
+  let isFirst = true // what was stored before the session was closed; later reads are the session's own
+  on('state.get', { plugin: 'turn-stats', key: 'lastCall' }, (_: any, e: any, next: any) =>
+    isFirst ? (isFirst = false, { value: { value, version: 0 } }) : next(e))
+  const all = await reply($, 't1', [cached(0, 81_000)])
+  expect(valueOf(all, 'Cache rebuilt')).toEqual('80.0k')
+  expect(all).toContain('Read again, which costs more. The chat was idle for 1 h 12 min, so the cache had expired')
+})
+
 const OLD: Stats = {
   durationMs: 4000, calls: 1, cacheRead: 0, cacheWrite: 0, fresh: 0, output: 0,
   subagents: { runs: 0, input: 0, output: 0 }, total: { input: 0, output: 0 },
@@ -465,6 +533,7 @@ test('a reopened session shows its old receipts, under the row and under the nam
   on('state.get', { plugin: 'turn-stats', key: 'receipts' }, () => ({ value: { value: stored, version: 1 } }))
   expect(valueOf(await receiptOf($, 'row-1'), 'Time')).toEqual('4.0 s')
   expect((await receiptOf($, 'row-1')).join()).not.toContain('effort') // stored before the level was kept
+  expect(await receiptOf($, 'row-1')).not.toContain('Cache rebuilt')
   expect(valueOf(await receiptOf($, 'msg_7-t0'), 'Time')).toEqual('4.0 s')
   expect(await hasLine($, 'msg_8-t0')).toEqual(false) // its numbers are gone: no line, not an error
 })

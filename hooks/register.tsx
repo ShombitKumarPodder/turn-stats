@@ -1,6 +1,7 @@
 import { atom, memberOf, read, update } from 'claude-code'
 import type { Register, SessionUsage, TurnUsage } from 'claude-code'
-import type { Receipts } from '../types'
+import type { LastCall, Rebuilt, Receipts } from '../types'
+import { rebuilt, remember, together } from './cache'
 import { repliesLeft, share } from './limits'
 import { k, receipt, seconds, shortLine, type Row, type Stats } from './report'
 
@@ -26,6 +27,8 @@ const numbersOf = (r: Receipts, id: string): Stats | undefined => {
 }
 // This session's last few shares of the 5-hour limit, newest last: what "Replies left" is guessed from.
 const shares = atom({ plugin: 'turn-stats', key: 'shares' } as const, [] as number[])
+// The last model call here, so the next one can tell whether the cache was rebuilt, even after reopening the session.
+const lastCall = atom({ plugin: 'turn-stats', key: 'lastCall' } as const, null as LastCall | null)
 // Whether a reply's receipt is open: one value per drawn reply, for the running session only.
 const isOpen = atom({ plugin: 'turn-stats', key: 'isOpen' } as const, false)
 
@@ -39,6 +42,9 @@ export const register: Register = (on, options) => {
   const calls = new Map<string, number>()
   // The effort level of each of the current main turn's model calls: a name, a number, or none.
   let efforts: (string | number | undefined)[] = []
+  // The main conversation's last model call, and what the current main turn's calls had to read again.
+  let previous: LastCall | null = null
+  let rebuilds: Rebuilt[] = []
   // What subagents used since the last main reply ended, so one that ends between two replies still counts.
   let sub = { runs: 0, input: 0, output: 0 }
   // What Claude Code reported when the current main turn began: limits and cost so far. A plain reading is free.
@@ -56,7 +62,9 @@ export const register: Register = (on, options) => {
       calls.set(e.turnId, 0)
       last = before = undefined
       efforts = []
+      rebuilds = []
       writing.clear() // whatever was drawn while idle is not this turn's reply
+      previous = await read($, lastCall)
       before = await $.session.usage()
     }
     return next(e)
@@ -71,11 +79,17 @@ export const register: Register = (on, options) => {
 
   // turn.step is one model request; it streams, so its hook is a generator that passes every chunk on untouched.
   on('turn.step', async function* ($, e, next) {
-    if (e.agentId === undefined && calls.has(e.turnId)) {
-      calls.set(e.turnId, calls.get(e.turnId)! + 1)
-      efforts.push(e.effort)
+    if (e.agentId !== undefined || !calls.has(e.turnId)) return yield* next(e)
+    calls.set(e.turnId, calls.get(e.turnId)! + 1)
+    efforts.push(e.effort)
+    const startedAt = Date.now()
+    const done = yield* next(e)
+    if (done.usage) { // null when the call failed: the old record stays
+      const lost = rebuilt(previous, done.usage, e.messageCount, startedAt)
+      if (lost) rebuilds.push(lost)
+      previous = remember(previous, done.usage, e.messageCount, Date.now())
     }
-    return yield* next(e)
+    return done
   })
 
   on('turn.complete', async ($, e, next) => {
@@ -100,6 +114,8 @@ export const register: Register = (on, options) => {
       return done
     }
 
+    if (previous) await update($, lastCall, () => previous, { lasts: 'transcript' })
+
     // The second free reading. Each limit is read on its own: the weekly one resets at its own time.
     const now = await $.session.usage()
     const five = windowOf(now, 'five_hour')
@@ -120,6 +136,7 @@ export const register: Register = (on, options) => {
       noUsage: u ? undefined : true,
       model: u?.model,
       effort: typeof first === 'string' && typeof final === 'string' ? [first, final] : undefined,
+      rebuilt: together(rebuilds),
       subagents: sub,
       total: session,
       fiveHour: five && { used: five.percentUsed, ...mine, resetsAt: five.resetsAt },

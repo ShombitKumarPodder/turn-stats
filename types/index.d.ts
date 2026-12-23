@@ -1,6 +1,12 @@
 /** Every token of the session so far, main replies and subagents together. */
 export type Total = { input: number; output: number }
 
+/** The main conversation's last model call: how much of it is in the cache, for how long, and what it was. */
+export type LastCall = { cached: number; lifeMs: number; messages: number; model: string; at: number }
+
+/** Tokens that should have come from the cache but were read again, and why, when that is known. */
+export type Rebuilt = { tokens: number; why?: 'model' | 'idle'; idleMs?: number }
+
 /** What one finished turn measured: numbers and names only, since it is kept with the conversation. */
 export type Stats = {
   /** Wall-clock length of the turn: model time + tools running + any compaction. */
@@ -21,6 +27,8 @@ export type Stats = {
   model?: string
   /** How hard Claude was asked to think, at the reply's first and last model call. Absent unless both have a name. */
   effort?: [first: string, last: string]
+  /** What the reply had to read again because the cache was rebuilt. Absent on a normal reply. */
+  rebuilt?: Rebuilt
   /** Subagents that ended since the last reply, and what they used (not included above). */
   subagents: { runs: number; input: number; output: number }
   /** The whole session so far, subagents included. */
@@ -51,6 +59,6 @@ export type Receipts = Record<string, Stats | string>
 
 declare module 'claude-code' {
   interface PluginState {
-    'turn-stats': { total: Total; receipts: Receipts; shares: number[]; isOpen: StateFamily<boolean> }
+    'turn-stats': { total: Total; receipts: Receipts; shares: number[]; lastCall: LastCall | null; isOpen: StateFamily<boolean> }
   }
 }
