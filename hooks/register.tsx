@@ -37,6 +37,8 @@ const usd = (u: SessionUsage | undefined) => (typeof u?.cost?.usd === 'number' ?
 export const register: Register = (on, options) => {
   // Model calls counted per main-loop turn, keyed by turnId.
   const calls = new Map<string, number>()
+  // The effort level of each of the current main turn's model calls: a name, a number, or none.
+  let efforts: (string | number | undefined)[] = []
   // What subagents used since the last main reply ended, so one that ends between two replies still counts.
   let sub = { runs: 0, input: 0, output: 0 }
   // What Claude Code reported when the current main turn began: limits and cost so far. A plain reading is free.
@@ -53,6 +55,7 @@ export const register: Register = (on, options) => {
       // Reset first: if the reading below fails, nothing of the last turn is left to be mistaken for this one's.
       calls.set(e.turnId, 0)
       last = before = undefined
+      efforts = []
       writing.clear() // whatever was drawn while idle is not this turn's reply
       before = await $.session.usage()
     }
@@ -68,7 +71,10 @@ export const register: Register = (on, options) => {
 
   // turn.step is one model request; it streams, so its hook is a generator that passes every chunk on untouched.
   on('turn.step', async function* ($, e, next) {
-    if (e.agentId === undefined && calls.has(e.turnId)) calls.set(e.turnId, calls.get(e.turnId)! + 1)
+    if (e.agentId === undefined && calls.has(e.turnId)) {
+      calls.set(e.turnId, calls.get(e.turnId)! + 1)
+      efforts.push(e.effort)
+    }
     return yield* next(e)
   })
 
@@ -103,6 +109,7 @@ export const register: Register = (on, options) => {
     const recent = took === undefined ? await read($, shares)
       : await update($, shares, list => [...list, took].slice(-10), { lasts: 'transcript' })
     const cost = usd(now)
+    const [first, final] = [efforts[0], efforts.at(-1)]
     const stats: Stats = {
       durationMs: e.durationMs,
       calls: calls.get(e.turnId) ?? 0,
@@ -112,6 +119,7 @@ export const register: Register = (on, options) => {
       output: u?.output_tokens ?? 0,
       noUsage: u ? undefined : true,
       model: u?.model,
+      effort: typeof first === 'string' && typeof final === 'string' ? [first, final] : undefined,
       subagents: sub,
       total: session,
       fiveHour: five && { used: five.percentUsed, ...mine, resetsAt: five.resetsAt },

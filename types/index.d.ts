@@ -19,6 +19,8 @@ export type Stats = {
   noUsage?: true
   /** Which model answered. */
   model?: string
+  /** How hard Claude was asked to think, at the reply's first and last model call. Absent unless both have a name. */
+  effort?: [first: string, last: string]
   /** Subagents that ended since the last reply, and what they used (not included above). */
   subagents: { runs: number; input: number; output: number }
   /** The whole session so far, subagents included. */
