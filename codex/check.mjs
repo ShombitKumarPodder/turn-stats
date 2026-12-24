@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, writeFileSync, readFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { readTurn, formatNote, fiveHourReset, bookAlarm } from './stop-hook.mjs'
 
 const t0 = Date.parse('2026-12-15T10:00:00.000Z')
@@ -39,7 +40,7 @@ assert.ok(!existsSync(join(data, 'reset-alarm-booked')))
 
 // The real script end to end: stdin in, one JSON object out. Alarm off so no timer is left running.
 const file = join(data, 'rollout-test.jsonl'); writeFileSync(file, jsonl)
-const out = JSON.parse(execFileSync('node', [new URL('./stop-hook.mjs', import.meta.url).pathname], {
+const out = JSON.parse(execFileSync('node', [fileURLToPath(new URL('./stop-hook.mjs', import.meta.url))], {
   input: JSON.stringify({ hook_event_name: 'Stop', transcript_path: file }),
   env: { ...process.env, PLUGIN_DATA: data, TURN_STATS_RESET_ALARM: '0' },
 }))
